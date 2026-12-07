@@ -862,7 +862,7 @@
           id: 'bill-water-2026-05-08-stima-vacation', type: 'expense', amount: 63.00,
           date: '2026-09-03', category: 'Utenze', method: 'Addebito automatico',
           description: 'Acqua casa vacanze - mag/ago (stima)',
-          notes: 'Fattura 0/290741 del 03/09/2026; periodo 28/05-31/08/2026; consumo stimato 22 mc; totale 63,00 €',
+          notes: 'Fattura 0/290741 del 03/09/2026; periodo 28/05-27/08/2026 (chiuso dalla lettura del 28/08); consumo stimato 22 mc; totale 63,00 €',
           guests: null, checkin: '', checkout: '', status: 'posted', createdAt: new Date('2026-09-03T12:00:00').getTime() + 1
         },
         {
@@ -1010,8 +1010,8 @@
         },
         {
           id: 'utility-2026-05-08-water-stima', type: 'water', date: '2026-08-31',
-          periodStart: '2026-05-28', periodEnd: '2026-08-31', consumption: 22,
-          cost: 63.00, people: null, days: 1, notes: 'Acqua casa vacanze - 28/05-31/08/2026; 22 mc stimati; fattura 0/290741 del 03/09/2026', createdAt: new Date('2026-08-31T12:00:00').getTime() + 100
+          periodStart: '2026-05-28', periodEnd: '2026-08-28', consumption: 22,
+          cost: 63.00, people: null, days: 1, notes: 'Acqua casa vacanze - 28/05-27/08/2026; 22 mc stimati; fattura 0/290741 del 03/09/2026', createdAt: new Date('2026-08-31T12:00:00').getTime() + 100
         },
         {
           id: 'utility-2026-06-electricity-share25', type: 'electricity', date: '2026-06-30',
@@ -1214,6 +1214,7 @@
         await pullRemoteState();
         applyNovemberPatch();
         applyWaterBillPatch();
+        applyWaterPeriodFix();
       }
 
       async function initializeAuth() {
@@ -1928,11 +1929,38 @@
         saveState('Bolletta acqua ago/nov aggiunta');
       }
 
+      // Correzione del 03/12/2026: la lettura del 28/08 chiude la stima acqua da
+      // 63 € il 27/08, così i quattro giorni di confine non sono contati due volte.
+      function applyWaterPeriodFix() {
+        if (state.patch20261203fix) return;
+        let changed = false;
+        for (const t of state.transactions) {
+          const match = t.id === 'bill-water-2026-05-08-stima-vacation' || (t.type === 'expense' && t.category === 'Utenze' && Number(t.amount) === 63 && t.periodStart === '2026-05-28' && t.periodEnd === '2026-08-31');
+          if (!match || t.periodEnd === '2026-08-27') continue;
+          t.periodEnd = '2026-08-27';
+          t.notes = 'Fattura 0/290741 del 03/09/2026; periodo 28/05-27/08/2026 (chiuso dalla lettura del 28/08); consumo stimato 22 mc; totale 63,00 €';
+          t.allocationNote = 'Periodo chiuso il 27/08 dalla lettura del 28/08; ripartizione per giorni, estremi inclusi.';
+          if (t.allocations?.length) { t.previousAllocations ||= structuredClone(t.allocations); delete t.allocations; }
+          changed = true;
+        }
+        for (const u of state.utilities) {
+          if (u.id === 'utility-2026-05-08-water-stima' || (u.type === 'water' && u.periodStart === '2026-05-28' && u.periodEnd === '2026-08-31')) {
+            if (u.periodEnd === '2026-08-28') continue;
+            u.periodEnd = '2026-08-28';
+            u.notes = 'Acqua casa vacanze - 28/05-27/08/2026; 22 mc stimati; fattura 0/290741 del 03/09/2026';
+            changed = true;
+          }
+        }
+        state = { ...state, patch20261203fix: true };
+        saveState(changed ? 'Periodo stima acqua corretto al 27/08' : undefined);
+      }
+
       window.CasaUI.mount({getState:()=>state,save:saveState,view:setView,openTransaction,today,download});
       updateTransactionFormMode('income');
       renderAll();
       applyNovemberPatch();
       applyWaterBillPatch();
+      applyWaterPeriodFix();
       initializeAuth();
       if (isLocalPreview) fetch('.local-data/preview-state.json', {cache:'no-store'}).then(r=>r.ok?r.json():null).then(source=>{
         if (!source || localStorage.getItem(STORAGE_KEY+'-source')==='movimenti-20261008-v2') return;
@@ -1942,6 +1970,7 @@
         renderAll();
         applyNovemberPatch();
         applyWaterBillPatch();
+        applyWaterPeriodFix();
         document.querySelector('.preview-banner').textContent='Anteprima locale · Copia privata dei 95 movimenti del CSV. Nessuna sincronizzazione con il tuo account.';
       }).catch(()=>{});
     })();

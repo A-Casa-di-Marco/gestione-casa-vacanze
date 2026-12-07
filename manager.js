@@ -125,7 +125,7 @@
       if(label)label.nextElementSibling.textContent='Totale concordato non indicato';
     }
     const issues=[];
-    if(s.transactions.some(t=>t.allocationNote))issues.push('<details><summary>Bollette: periodi e ripartizioni stimati</summary><p>Gli importi pagati sono conservati. Acqua gennaio: movimento 44 €, vecchio dettaglio 21,31 €. Conguaglio 12 €: ripartito da dicembre a maggio. Acqua 63 €: periodo 28 maggio–31 agosto stimato. Verifica questi periodi sulle fatture.</p></details>');
+    if(s.transactions.some(t=>t.allocationNote))issues.push('<details><summary>Bollette: periodi e ripartizioni stimati</summary><p>Gli importi pagati sono conservati. Acqua gennaio: movimento 44 €, vecchio dettaglio 21,31 €. Conguaglio 12 €: ripartito da dicembre a maggio. Acqua 63 €: periodo 28 maggio–27 agosto, chiuso dalla lettura del 28/08. Verifica questi periodi sulle fatture.</p></details>');
     $('#data-warnings').innerHTML=issues.join('')||'<p>Nessun dettaglio mancante.</p>';
 
     renderStays();

@@ -52,7 +52,7 @@
         t.allocations[t.allocations.length-1].amount = round(Number(t.amount)-t.allocations.slice(0,-1).reduce((n,p)=>n+p.amount,0));
         t.allocationNote = 'Ripartizione recuperata dalla repo; da verificare sulla bolletta.';
       }
-      if (t.id === 'bill-water-2026-05-08-stima-vacation' || t.type==='expense'&&t.category==='Utenze'&&t.date==='2026-09-03'&&Number(t.amount)===63&&!t.periodStart) { t.periodStart='2026-05-28'; t.periodEnd='2026-08-31'; t.allocationNote='Bolletta stimata; ripartizione per giorni, estremi inclusi.'; }
+      if (t.id === 'bill-water-2026-05-08-stima-vacation' || t.type==='expense'&&t.category==='Utenze'&&t.date==='2026-09-03'&&Number(t.amount)===63&&!t.periodStart) { t.periodStart='2026-05-28'; t.periodEnd='2026-08-27'; t.allocationNote='Bolletta stimata; periodo chiuso il 27/08 dalla lettura del 28/08; ripartizione per giorni, estremi inclusi.'; }
     }
     for (const t of s.transactions) {
       if (t.stayId) continue;
