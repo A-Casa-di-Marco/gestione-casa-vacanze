@@ -862,7 +862,7 @@
           id: 'bill-water-2026-05-08-stima-vacation', type: 'expense', amount: 63.00,
           date: '2026-09-03', category: 'Utenze', method: 'Addebito automatico',
           description: 'Acqua casa vacanze - mag/ago (stima)',
-          notes: 'Fattura 0/290741 del 03/09/2026; periodo 28/05-27/08/2026 (chiuso dalla lettura del 28/08); consumo stimato 22 mc; totale 63,00 €',
+          notes: 'Fattura 0/290741 del 03/09/2026; periodo 28/05-31/08/2026; consumo stimato 22 mc; totale 63,00 €',
           guests: null, checkin: '', checkout: '', status: 'posted', createdAt: new Date('2026-09-03T12:00:00').getTime() + 1
         },
         {
@@ -1010,8 +1010,8 @@
         },
         {
           id: 'utility-2026-05-08-water-stima', type: 'water', date: '2026-08-31',
-          periodStart: '2026-05-28', periodEnd: '2026-08-28', consumption: 22,
-          cost: 63.00, people: null, days: 1, notes: 'Acqua casa vacanze - 28/05-27/08/2026; 22 mc stimati; fattura 0/290741 del 03/09/2026', createdAt: new Date('2026-08-31T12:00:00').getTime() + 100
+          periodStart: '2026-05-28', periodEnd: '2026-08-31', consumption: 22,
+          cost: 63.00, people: null, days: 1, notes: 'Acqua casa vacanze - 28/05-31/08/2026; 22 mc stimati; fattura 0/290741 del 03/09/2026', createdAt: new Date('2026-08-31T12:00:00').getTime() + 100
         },
         {
           id: 'utility-2026-06-electricity-share25', type: 'electricity', date: '2026-06-30',
@@ -1213,8 +1213,7 @@
         if ($('#auth-dialog').open) $('#auth-dialog').close();
         await pullRemoteState();
         applyNovemberPatch();
-        applyWaterBillPatch();
-        applyWaterPeriodFix();
+        applyWaterBillRemoval();
       }
 
       async function initializeAuth() {
@@ -1906,61 +1905,39 @@
         saveState('Voci di novembre aggiunte');
       }
 
-      // Patch una tantum del 03/12/2026: bolletta acqua ricevuta dal proprietario.
-      // Il flag salvato nello stato evita di riaggiungerla se viene eliminata.
-      const WATER_BILL_PATCH = {
-        transactions: [
-          { id:'bolletta-acqua-2026-08-11', type:'expense', amount:310, date:'2026-12-29', category:'Utenze', method:'Addebito automatico', description:'Acqua casa vacanze - ago/nov', notes:'Fattura 0/360583 del 03/12/2026; scadenza 29/12/2026; periodo 28/08-30/11/2026; 110 mc', guests:null, checkin:'', checkout:'', status:'posted', periodStart:'2026-08-28', periodEnd:'2026-11-30', billType:'water', billTotal:310, billShare:100, createdAt:Date.parse('2026-12-03T12:00:00Z') }
-        ],
-        utilities: [
-          { id:'utility-2026-08-11-water', transactionId:'bolletta-acqua-2026-08-11', type:'water', date:'2026-11-30', periodStart:'2026-08-28', periodEnd:'2026-12-01', consumption:110, cost:310, people:null, days:1, notes:'Acqua casa vacanze - 28/08-30/11/2026; 110 mc; fattura 0/360583 del 03/12/2026', createdAt:Date.parse('2026-12-03T12:00:01Z') }
-        ]
-      };
-      function applyWaterBillPatch() {
-        if (state.patch20261203) return;
-        const txIds = new Set(state.transactions.map(t => t.id));
-        const utilityIds = new Set(state.utilities.map(u => u.id));
+      // Rimozione del 09/12/2026: la bolletta acqua da 310 € non era quella giusta.
+      // Toglie la voce già sincronizzata e riporta la stima da 63 € al periodo originale.
+      // I vecchi flag restano attivi così una copia in cache non può reinserirla.
+      function applyWaterBillRemoval() {
+        if (state.rejectedWaterBill20261209) return;
+        const isRejectedBill = t => t.id === 'bolletta-acqua-2026-08-11' || (t.billType === 'water' && Number(t.billTotal) === 310 && t.periodStart === '2026-08-28');
+        const isRejectedUtility = u => u.id === 'utility-2026-08-11-water' || u.transactionId === 'bolletta-acqua-2026-08-11';
         state = {
           ...state,
-          transactions: [...state.transactions, ...WATER_BILL_PATCH.transactions.filter(t => !txIds.has(t.id))],
-          utilities: [...state.utilities, ...WATER_BILL_PATCH.utilities.filter(u => !utilityIds.has(u.id))],
-          patch20261203: true
+          transactions: state.transactions.filter(t => !isRejectedBill(t)),
+          utilities: state.utilities.filter(u => !isRejectedUtility(u)),
+          rejectedWaterBill20261209: true
         };
-        saveState('Bolletta acqua ago/nov aggiunta');
-      }
-
-      // Correzione del 03/12/2026: la lettura del 28/08 chiude la stima acqua da
-      // 63 € il 27/08, così i quattro giorni di confine non sono contati due volte.
-      function applyWaterPeriodFix() {
-        if (state.patch20261203fix) return;
-        let changed = false;
         for (const t of state.transactions) {
-          const match = t.id === 'bill-water-2026-05-08-stima-vacation' || (t.type === 'expense' && t.category === 'Utenze' && Number(t.amount) === 63 && t.periodStart === '2026-05-28' && t.periodEnd === '2026-08-31');
-          if (!match || t.periodEnd === '2026-08-27') continue;
-          t.periodEnd = '2026-08-27';
-          t.notes = 'Fattura 0/290741 del 03/09/2026; periodo 28/05-27/08/2026 (chiuso dalla lettura del 28/08); consumo stimato 22 mc; totale 63,00 €';
-          t.allocationNote = 'Periodo chiuso il 27/08 dalla lettura del 28/08; ripartizione per giorni, estremi inclusi.';
-          if (t.allocations?.length) { t.previousAllocations ||= structuredClone(t.allocations); delete t.allocations; }
-          changed = true;
+          if (t.id !== 'bill-water-2026-05-08-stima-vacation' && !(t.type === 'expense' && t.category === 'Utenze' && Number(t.amount) === 63 && t.periodStart === '2026-05-28')) continue;
+          t.periodEnd = '2026-08-31';
+          t.notes = 'Fattura 0/290741 del 03/09/2026; periodo 28/05-31/08/2026; consumo stimato 22 mc; totale 63,00 €';
+          t.allocationNote = 'Bolletta stimata; ripartizione per giorni, estremi inclusi.';
+          if (t.previousAllocations?.length && !t.allocations?.length) { t.allocations = t.previousAllocations; delete t.previousAllocations; }
         }
         for (const u of state.utilities) {
-          if (u.id === 'utility-2026-05-08-water-stima' || (u.type === 'water' && u.periodStart === '2026-05-28' && u.periodEnd === '2026-08-31')) {
-            if (u.periodEnd === '2026-08-28') continue;
-            u.periodEnd = '2026-08-28';
-            u.notes = 'Acqua casa vacanze - 28/05-27/08/2026; 22 mc stimati; fattura 0/290741 del 03/09/2026';
-            changed = true;
-          }
+          if (u.id !== 'utility-2026-05-08-water-stima' && !(u.type === 'water' && u.periodStart === '2026-05-28' && u.periodEnd === '2026-08-28')) continue;
+          u.periodEnd = '2026-08-31';
+          u.notes = 'Acqua casa vacanze - 28/05-31/08/2026; 22 mc stimati; fattura 0/290741 del 03/09/2026';
         }
-        state = { ...state, patch20261203fix: true };
-        saveState(changed ? 'Periodo stima acqua corretto al 27/08' : undefined);
+        saveState('Bolletta acqua non valida rimossa');
       }
 
       window.CasaUI.mount({getState:()=>state,save:saveState,view:setView,openTransaction,today,download});
       updateTransactionFormMode('income');
       renderAll();
       applyNovemberPatch();
-      applyWaterBillPatch();
-      applyWaterPeriodFix();
+      applyWaterBillRemoval();
       initializeAuth();
       if (isLocalPreview) fetch('.local-data/preview-state.json', {cache:'no-store'}).then(r=>r.ok?r.json():null).then(source=>{
         if (!source || localStorage.getItem(STORAGE_KEY+'-source')==='movimenti-20261008-v2') return;
@@ -1969,8 +1946,7 @@
         localStorage.setItem(STORAGE_KEY+'-source','movimenti-20261008-v2');
         renderAll();
         applyNovemberPatch();
-        applyWaterBillPatch();
-        applyWaterPeriodFix();
+        applyWaterBillRemoval();
         document.querySelector('.preview-banner').textContent='Anteprima locale · Copia privata dei 95 movimenti del CSV. Nessuna sincronizzazione con il tuo account.';
       }).catch(()=>{});
     })();
